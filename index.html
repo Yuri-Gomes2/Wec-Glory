@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WEC GLORY — FIA World Endurance Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Rajdhani', 'Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        telemetry: {
+                            bg: '#090b0f',
+                            card: '#11151d',
+                            card2: '#171c27',
+                            border: '#252d3d',
+                        },
+                        wec: {
+                            red: '#e10600',
+                            gold: '#f59e0b',
+                            pos: '#22c55e',
+                            neg: '#ef4444',
+                            blue: '#0055a4',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #090b0f;
+            color: #f3f4f6;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(circle at 15% 0%, rgba(225, 6, 0, 0.09), transparent 40%),
+                radial-gradient(circle at 85% 10%, rgba(245, 158, 11, 0.07), transparent 42%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #090b0f; }
+        ::-webkit-scrollbar-thumb { background: #262e3f; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3b465e; }
+        @keyframes pulseFast { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .live-dot { animation: pulseFast 1.15s ease-in-out infinite; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-wec-red selection:text-white">
+
+    <!-- Top Telemetry HUD -->
+    <header class="sticky top-0 z-40 bg-telemetry-bg/92 backdrop-blur-md border-b border-telemetry-border">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3 flex-wrap">
+                <button onclick="app.goHome()" class="flex items-center gap-2.5 text-left group">
+                    <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-wec-red to-red-900 flex items-center justify-center border border-red-400/30 shadow-lg">
+                        <span class="font-mono font-extrabold text-xs text-white tracking-tighter">24H</span>
+                    </div>
+                    <div class="leading-none">
+                        <div class="font-display font-bold text-xl tracking-wide text-white">WEC <span class="text-wec-red">GLORY</span></div>
+                        <div class="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Endurance Sim</div>
+                    </div>
+                </button>
+
+                <!-- Dynamic Career HUD Pills -->
+                <div id="hud-career-pills" class="hidden items-center gap-1.5 flex-wrap text-[11px] font-mono"></div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <span id="sync-badge" class="hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-1 rounded-full bg-telemetry-card border border-telemetry-border text-zinc-400">
+                    <span class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span> Local+Sync
+                </span>
+                <button onclick="app.exportSaveModal()" class="px-2.5 py-1.5 rounded-lg bg-telemetry-card hover:bg-telemetry-card2 text-[11px] font-semibold text-zinc-200 border border-telemetry-border transition">
+                    Salvar/Exportar
+                </button>
+                <button onclick="app.confirmResetModal()" class="px-2.5 py-1.5 rounded-lg bg-telemetry-card hover:bg-red-950/50 text-[11px] font-semibold text-red-400 border border-telemetry-border hover:border-red-800 transition">
+                    Resetar
+                </button>
+                <button onclick="app.goHome()" class="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-[11px] font-bold text-white border border-zinc-700 transition">
+                    Início
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Stack -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-3 sm:px-0"></div>
+
+    <!-- Modal -->
+    <div id="modal-overlay" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div id="modal-box" class="bg-telemetry-card border border-telemetry-border rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto"></div>
+    </div>
+
+    <!-- Main View -->
+    <main id="app-root" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-6"></main>
+
+    <footer class="border-t border-telemetry-border/70 py-3.5 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between text-[11px] font-mono text-zinc-500 gap-2">
+            <div>WEC GLORY &bull; Carreira 16–50 anos &bull; FIA WEC & 24h Le Mans</div>
+            <div>Auto-Save Ativo &bull; Duelos Cloud + BroadcastChannel</div>
+        </div>
+    </footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+/**
+ * ============================================================================
+ * 1. CLOUD + LOCAL BROADCAST SYNC (DUEL MODE)
+ * ============================================================================
+ */
+const STORAGE_KEY = 'wec_glory_save_v3';
+const DUEL_LS_PREFIX = 'wec_glory_duel_room_';
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'wec-glory-v3';
+let db = null;
+let auth = null;
+let currentUser = null;
+const duelChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('wec_glory_duels_channel') : null;
+
+async function initCloud() {
+    const badge = document.getElementById('sync-badge');
+    try {
+        if (typeof __firebase_config === 'undefined') throw new Error('offline');
+        const cfg = JSON.parse(__firebase_config);
+        const fbApp = initializeApp(cfg);
+        db = getFirestore(fbApp);
+        auth = getAuth(fbApp);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+            await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        if (badge) {
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-wec-pos"></span> Cloud + Local`;
+            badge.classList.add('text-emerald-400', 'border-emerald-900/60');
+        }
+    } catch {
+        if (badge) {
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-wec-gold"></span> Local + Sync`;
+        }
+    }
+}
+
+/**
+ * ============================================================================
+ * 2. REAL WEC DATA, PHASES (16-50), STYLES & 28 BLIND RANDOM EVENTS
+ * ============================================================================
+ */
+const COUNTRIES = [
+    { code: 'BR', name: 'Brasil', flag: '🇧🇷' },
+    { code: 'FR', name: 'França', flag: '🇫🇷' },
+    { code: 'IT', name: 'Itália', flag: '🇮🇹' },
+    { code: 'DE', name: 'Alemanha', flag: '🇩🇪' },
+    { code: 'GB', name: 'Reino Unido', flag: '🇬🇧' },
+    { code: 'JP', name: 'Japão', flag: '🇯🇵' },
+    { code: 'CH', name: 'Suíça', flag: '🇨🇭' },
+    { code: 'BE', name: 'Bélgica', flag: '🇧🇪' },
+    { code: 'NZ', name: 'Nova Zelândia', flag: '🇳🇿' },
+    { code: 'DK', name: 'Dinamarca', flag: '🇩🇰' },
+    { code: 'US', name: 'EUA', flag: '🇺🇸' },
+    { code: 'ES', name: 'Espanha', flag: '🇪🇸' },
+    { code: 'PT', name: 'Portugal', flag: '🇵🇹' },
+    { code: 'PL', name: 'Polônia', flag: '🇵🇱' },
+    { code: 'NL', name: 'Holanda', flag: '🇳🇱' }
+];
+
+function getCareerPhase(age) {
+    if (age <= 22) return { id: 'novato', label: 'Novato (16–22)', badge: 'bg-sky-950 text-sky-300 border-sky-700/60', ovrDelta: 1.4, dnfDelta: 0.025, raceDelta: -0.6 };
+    if (age <= 34) return { id: 'auge', label: 'Auge (23–34)', badge: 'bg-emerald-950 text-emerald-300 border-emerald-700/60', ovrDelta: 0.6, dnfDelta: -0.008, raceDelta: 1.8 };
+    if (age <= 42) return { id: 'veterano', label: 'Veterano (35–42)', badge: 'bg-amber-950 text-amber-300 border-amber-700/60', ovrDelta: -0.3, dnfDelta: -0.015, raceDelta: 1.2 };
+    return { id: 'lenda', label: 'Lenda (43–50)', badge: 'bg-purple-950 text-purple-300 border-purple-700/60', ovrDelta: -0.9, dnfDelta: -0.01, raceDelta: 0.4 };
+}
+
+const DRIVING_STYLES = {
+    agressivo: {
+        id: 'agressivo', name: 'Agressivo', ref: 'Estre / Kobayashi', icon: '🔥',
+        desc: 'Mais poles, ultrapassagens e vitórias épicas; maior risco de DNF.',
+        qualiBonus: 4.2, raceBonus: 2.3, dnfPenalty: 0.065, wetBonus: 0.6, evoMult: 1.05, leMansBonus: 0.8
+    },
+    tecnico: {
+        id: 'tecnico', name: 'Técnico', ref: 'Buemi / Hartley', icon: '🧠',
+        desc: 'Evolução mais rápida e destaque na chuva e stints noturnos.',
+        qualiBonus: 1.3, raceBonus: 1.7, dnfPenalty: 0.02, wetBonus: 4.4, evoMult: 1.35, leMansBonus: 1.8
+    },
+    consistente: {
+        id: 'consistente', name: 'Consistente', ref: 'Pier Guidi / Lotterer', icon: '📈',
+        desc: 'Quase zero abandonos, ritmo constante e bônus forte em Le Mans.',
+        qualiBonus: 0.7, raceBonus: 2.0, dnfPenalty: 0.004, wetBonus: 2.2, evoMult: 1.12, leMansBonus: 3.6
+    }
+};
+
+const POINTS_STD = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const POINTS_LM  = [50, 36, 30, 24, 20, 16, 12, 8, 4, 2];
+
+const WEC_CALENDAR = [
+    { id: 'qatar', round: 1, name: 'Qatar 1812 km', track: 'Lusail', flag: '🇶🇦', dur: '10h', isLeMans: false, rainProb: 0.05, night: true },
+    { id: 'imola', round: 2, name: '6 Horas de Imola', track: 'Imola', flag: '🇮🇹', dur: '6h', isLeMans: false, rainProb: 0.30, night: false },
+    { id: 'spa', round: 3, name: '6 Horas de Spa-Francorchamps', track: 'Spa', flag: '🇧🇪', dur: '6h', isLeMans: false, rainProb: 0.56, night: false },
+    { id: 'lemans', round: 4, name: '24 Horas de Le Mans', track: 'Circuit de la Sarthe', flag: '🇫🇷', dur: '24h', isLeMans: true, rainProb: 0.42, night: true },
+    { id: 'sp', round: 5, name: '6 Horas de São Paulo', track: 'Interlagos', flag: '🇧🇷', dur: '6h', isLeMans: false, rainProb: 0.35, night: false },
+    { id: 'cota', round: 6, name: 'Lone Star Le Mans', track: 'Austin / COTA', flag: '🇺🇸', dur: '6h', isLeMans: false, rainProb: 0.14, night: false },
+    { id: 'fuji', round: 7, name: '6 Horas de Fuji', track: 'Fuji Speedway', flag: '🇯🇵', dur: '6h', isLeMans: false, rainProb: 0.48, night: false },
+    { id: 'bahrain', round: 8, name: '8 Horas do Bahrein', track: 'Sakhir', flag: '🇧🇭', dur: '8h', isLeMans: false, rainProb: 0.04, night: true }
+];
+
+const TIERS = [
+    { id: 'gt4', level: 1, name: 'GT4 Series', short: 'GT4', minOvr: 50, badge: 'bg-zinc-800 text-zinc-200 border-zinc-600' },
+    { id: 'lmgt3', level: 2, name: 'FIA WEC LMGT3', short: 'LMGT3', minOvr: 67, badge: 'bg-emerald-950 text-emerald-300 border-emerald-700/70' },
+    { id: 'lmp2', level: 3, name: 'LMP2 Endurance', short: 'LMP2', minOvr: 76, badge: 'bg-blue-950 text-blue-300 border-blue-700/70' },
+    { id: 'hypercar_res', level: 4, name: 'Hypercar Reserva', short: 'HYP RES', minOvr: 83, badge: 'bg-amber-950 text-amber-300 border-amber-700/70' },
+    { id: 'hypercar', level: 5, name: 'FIA WEC Hypercar Titular', short: 'HYPERCAR', minOvr: 87, badge: 'bg-red-950 text-red-300 border-red-700/70' }
+];
+
+const TEAMS_BY_TIER = {
+    gt4: [
+        { id: 'gt4_allied', name: 'Allied-Racing', car: 'Porsche 718 GT4 RS', color: '#eab308', perf: 65, rel: 76, mates: ['J. Sturm', 'N. Menzel'] },
+        { id: 'gt4_akkodis', name: 'Akkodis ASP Junior', car: 'Mercedes-AMG GT4', color: '#14b8a6', perf: 64, rel: 75, mates: ['T. Drouet', 'G. Castelli'] },
+        { id: 'gt4_sainteloc', name: 'Saintéloc Junior', car: 'Audi R8 LMS GT4', color: '#ef4444', perf: 63, rel: 72, mates: ['G. Guilvert', 'E. Debard'] },
+        { id: 'gt4_racing1', name: 'Racing One', car: 'Aston Martin Vantage GT4', color: '#22c55e', perf: 62, rel: 73, mates: ['M. Lungstrass', 'H. Sasse'] }
+    ],
+    lmgt3: [
+        { id: 'gt3_manthey', name: 'Manthey EMA', car: 'Porsche 911 GT3 R', color: '#eab308', perf: 78, rel: 86, mates: ['K. Bachler', 'A. Malykhin'] },
+        { id: 'gt3_vista', name: 'Vista AF Corse', car: 'Ferrari 296 LMGT3', color: '#e10600', perf: 77, rel: 82, mates: ['D. Rigon', 'A. Rovera'] },
+        { id: 'gt3_wrt', name: 'Team WRT #46', car: 'BMW M4 LMGT3', color: '#3b82f6', perf: 76, rel: 84, mates: ['V. Rossi', 'A. Farfus'] },
+        { id: 'gt3_iron', name: 'Iron Dames', car: 'Porsche 911 GT3 R', color: '#ec4899', perf: 75, rel: 81, mates: ['S. Bovy', 'R. Frey'] },
+        { id: 'gt3_tf', name: 'TF Sport', car: 'Corvette Z06 LMGT3.R', color: '#f59e0b', perf: 75, rel: 80, mates: ['B. Keating', 'D. Serra'] },
+        { id: 'gt3_heart', name: 'Heart of Racing', car: 'Aston Martin Vantage AMR', color: '#22c55e', perf: 75, rel: 82, mates: ['A. Riberas', 'D. Mancinelli'] }
+    ],
+    lmp2: [
+        { id: 'p2_united', name: 'United Autosports', car: 'Oreca 07 Gibson', color: '#e10600', perf: 85, rel: 87, mates: ['F. Albuquerque', 'T. Blomqvist'] },
+        { id: 'p2_ao', name: 'AO by TF', car: 'Oreca 07 Gibson', color: '#a855f7', perf: 84, rel: 86, mates: ['L. Delétraz', 'R. Kubica'] },
+        { id: 'p2_inter', name: 'Inter Europol Competition', car: 'Oreca 07 Gibson', color: '#84cc16', perf: 84, rel: 85, mates: ['J. Smiechowski', 'P. Fittipaldi'] },
+        { id: 'p2_idec', name: 'IDEC Sport', car: 'Oreca 07 Gibson', color: '#ef4444', perf: 83, rel: 83, mates: ['J. van Uitert', 'P. Lafargue'] }
+    ],
+    hypercar_res: [
+        { id: 'res_af83', name: 'AF Corse #83 (Privado)', car: 'Ferrari 499P LMH', color: '#f59e0b', perf: 91, rel: 86, mates: ['R. Kubica', 'Y. Ye', 'P. Hanson'] },
+        { id: 'res_proton', name: 'Proton Competition #99', car: 'Porsche 963 LMDh', color: '#fbbf24', perf: 86, rel: 83, mates: ['N. Jani', 'J. Andlauer'] },
+        { id: 'res_peugeot_r', name: 'Peugeot Reserve #94', car: 'Peugeot 9X8 Evo', color: '#84cc16', perf: 86, rel: 82, mates: ['T. Pourchaire', 'M. Jakobsen'] }
+    ],
+    hypercar: [
+        { id: 'hyp_ferrari50', name: 'Ferrari AF Corse #50', car: 'Ferrari 499P LMH', color: '#e10600', perf: 95, rel: 89, budget: 48, mates: ['A. Fuoco', 'M. Molina', 'N. Nielsen'] },
+        { id: 'hyp_ferrari51', name: 'Ferrari AF Corse #51', car: 'Ferrari 499P LMH', color: '#dc2626', perf: 95, rel: 90, budget: 48, mates: ['A. Pier Guidi', 'J. Calado', 'A. Giovinazzi'] },
+        { id: 'hyp_toyota', name: 'Toyota Gazoo Racing #8', car: 'Toyota GR010 Hybrid', color: '#ef4444', perf: 94, rel: 95, budget: 50, mates: ['S. Buemi', 'B. Hartley', 'R. Hirakawa'] },
+        { id: 'hyp_porsche', name: 'Porsche Penske Motorsport #6', car: 'Porsche 963 LMDh', color: '#f3f4f6', perf: 94, rel: 91, budget: 47, mates: ['K. Estre', 'A. Lotterer', 'L. Vanthoor'] },
+        { id: 'hyp_cadillac', name: 'Cadillac Hertz Team JOTA', car: 'Cadillac V-Series.R', color: '#eab308', perf: 91, rel: 87, budget: 39, mates: ['E. Bamber', 'S. Bourdais', 'J. Button'] },
+        { id: 'hyp_bmw', name: 'BMW M Team WRT #15', car: 'BMW M Hybrid V8', color: '#0055a4', perf: 89, rel: 86, budget: 37, mates: ['D. Vanthoor', 'R. Marciello', 'K. Magnussen'] },
+        { id: 'hyp_alpine', name: 'Alpine Endurance Team #35', car: 'Alpine A424 LMDh', color: '#0284c7', perf: 87, rel: 84, budget: 34, mates: ['M. Schumacher', 'F. Habsburg', 'C. Milesi'] },
+        { id: 'hyp_peugeot', name: 'Peugeot TotalEnergies #93', car: 'Peugeot 9X8 Evo LMH', color: '#84cc16', perf: 86, rel: 82, budget: 34, mates: ['J. Vergne', 'M. Jensen', 'N. Müller'] },
+        { id: 'hyp_aston', name: 'Aston Martin THOR Team', car: 'Valkyrie AMR-LMH', color: '#22c55e', perf: 88, rel: 82, budget: 36, mates: ['A. Riberas', 'M. Sørensen', 'H. Tincknell'] }
+    ]
+};
+
+const DRIVER_MARKET = [
+    { id: 'm1', name: 'Kévin Estre', flag: '🇫🇷', ovr: 95, style: 'agressivo', salary: 5.5 },
+    { id: 'm2', name: 'Antonio Fuoco', flag: '🇮🇹', ovr: 94, style: 'agressivo', salary: 5.4 },
+    { id: 'm3', name: 'Alessandro Pier Guidi', flag: '🇮🇹', ovr: 94, style: 'consistente', salary: 5.3 },
+    { id: 'm4', name: 'Sébastien Buemi', flag: '🇨🇭', ovr: 93, style: 'tecnico', salary: 5.1 },
+    { id: 'm5', name: 'Brendon Hartley', flag: '🇳🇿', ovr: 92, style: 'tecnico', salary: 4.8 },
+    { id: 'm6', name: 'Robert Kubica', flag: '🇵🇱', ovr: 90, style: 'tecnico', salary: 4.4 },
+    { id: 'm7', name: 'Raffaele Marciello', flag: '🇨🇭', ovr: 90, style: 'agressivo', salary: 4.4 },
+    { id: 'm8', name: 'Mick Schumacher', flag: '🇩🇪', ovr: 88, style: 'tecnico', salary: 3.9 },
+    { id: 'm9', name: 'Jenson Button', flag: '🇬🇧', ovr: 88, style: 'consistente', salary: 3.9 },
+    { id: 'm10', name: 'Augusto Farfus', flag: '🇧🇷', ovr: 87, style: 'consistente', salary: 3.6 },
+    { id: 'm11', name: 'Daniel Serra', flag: '🇧🇷', ovr: 87, style: 'tecnico', salary: 3.6 },
+    { id: 'm12', name: 'Pietro Fittipaldi', flag: '🇧🇷', ovr: 85, style: 'agressivo', salary: 3.1 }
+];
+
+// 28 Blind Narrative Events (NO spoilers before selection!)
+const BLIND_EVENTS = [
+    { id: 'e1', title: 'Aceitar um stint triplo na madrugada de Le Mans', sub: 'Rádio do box pede sua permanência até o amanhecer.', good: { ovr: 2.0, morale: 12, cash: 1.5, perf: 1, rel: 1, text: 'Você segurou o ritmo sob neblina e virou herói da fábrica.' }, bad: { ovr: -0.9, morale: -14, cash: 0, perf: 0, rel: -2, text: 'A exaustão cobrou caro em dois travamentos na Arnage.' } },
+    { id: 'e2', title: 'Testar mapa híbrido experimental sem telemetria oficial', sub: 'Engenheiro-chefe oferece um atalho arriscado.', good: { ovr: 1.2, morale: 8, cash: 1.0, perf: 3, rel: -1, text: 'Ganho imediato de velocidade final na reta Mulsanne.' }, bad: { ovr: -0.5, morale: -10, cash: -0.8, perf: -2, rel: -3, text: 'Superaquecimento do inversor forçou troca preventiva.' } },
+    { id: 'e3', title: 'Participar de evento de patrocinadores em Paris', sub: 'Dois dias longe do simulador antes da abertura.', good: { ovr: 0.4, morale: 14, cash: 3.2, perf: 0, rel: 0, text: 'Novo patrocínio assinado e clima nas alturas.' }, bad: { ovr: -1.1, morale: -6, cash: 0.5, perf: 0, rel: 0, text: 'Falta de ritmo no simulador custou décimos preciosos.' } },
+    { id: 'e4', title: 'Recusar ordem de equipe na última hora', sub: 'Seu companheiro de trio pede passagem.', good: { ovr: 1.6, morale: 10, cash: 0.8, perf: 0, rel: 0, text: 'A direção respeitou sua fome de vitória.' }, bad: { ovr: -0.6, morale: -18, cash: -1.2, perf: -1, rel: 0, text: 'Clima tenso na garagem afetou os pit stops.' } },
+    { id: 'e5', title: 'Treinar com lenda do Grupo C em Paul Ricard', sub: 'Convite informal para um dia de pista privada.', good: { ovr: 2.3, morale: 10, cash: 0, perf: 1, rel: 2, text: 'Segredos de frenagem tardia absorvidos.' }, bad: { ovr: -0.7, morale: -5, cash: -0.7, perf: 0, rel: -1, text: 'Choque leve no muro quebrou o assoalho de teste.' } },
+    { id: 'e6', title: 'Apostar em pneus slick no asfalto úmido', sub: 'O céu escurece sobre Spa-Francorchamps.', good: { ovr: 1.8, morale: 15, cash: 1.2, perf: 1, rel: 0, text: 'A pista secou na hora exata: volta voadora!' }, bad: { ovr: -1.2, morale: -12, cash: -0.5, perf: 0, rel: -2, text: 'Saída na brita de Pouhon perdeu minutos.' } },
+    { id: 'e7', title: 'Abrir os dados de telemetria para os mecânicos', sub: 'Sessão franca de revisão após o prólogo.', good: { ovr: 1.1, morale: 12, cash: 0.5, perf: 2, rel: 3, text: 'Equipe afinou o setup como um relógio.' }, bad: { ovr: -0.4, morale: -4, cash: 0, perf: -1, rel: 0, text: 'Rivais copiaram parte da leitura de setor.' } },
+    { id: 'e8', title: 'Fazer dieta de recuperação e crioterapia', sub: 'Foco total em resistência cardíaca.', good: { ovr: 1.5, morale: 7, cash: -0.4, perf: 0, rel: 2, text: 'Fôlego impecável nos stints finais.' }, bad: { ovr: -0.5, morale: -7, cash: -0.6, perf: 0, rel: 0, text: 'Queda de energia no fim do treino.' } },
+    { id: 'e9', title: 'Defender o carro contra um Hypercar retardatário', sub: 'Batalha roda a roda no tráfego multiclasse.', good: { ovr: 1.4, morale: 11, cash: 0.6, perf: 0, rel: 1, text: 'Manobra limpa aplaudida pelos fiscais.' }, bad: { ovr: -0.8, morale: -11, cash: -1.0, perf: -1, rel: -2, text: 'Toque lateral danificou a carenagem.' } },
+    { id: 'e10', title: 'Pedir revisão completa do câmbio antes da etapa', sub: 'Custo extra no orçamento da garagem.', good: { ovr: 0.6, morale: 6, cash: -1.0, perf: 1, rel: 4, text: 'Zero falhas de engate durante toda a prova.' }, bad: { ovr: -0.3, morale: -8, cash: -1.5, perf: -1, rel: 0, text: 'Atraso na montagem tirou tempo de pista.' } },
+    { id: 'e11', title: 'Gravar documentário de bastidores na semana de Le Mans', sub: 'Câmeras dentro do motorhome.', good: { ovr: 0.5, morale: 13, cash: 2.8, perf: 0, rel: 0, text: 'Exposição global atraiu bônus de fábrica.' }, bad: { ovr: -0.9, morale: -9, cash: 0.4, perf: 0, rel: -1, text: 'Distração excessiva antes da classificação.' } },
+    { id: 'e12', title: 'Trocar de engenheiro de corrida no meio do ano', sub: 'Aposta em nova leitura estratégica.', good: { ovr: 1.7, morale: 9, cash: -0.6, perf: 2, rel: 2, text: 'Sintonia instantânea no rádio.' }, bad: { ovr: -1.2, morale: -15, cash: -1.2, perf: -2, rel: -2, text: 'Falta de entrosamento custou dois pit stops.' } },
+    { id: 'e13', title: 'Forçar volta rápida com tanque cheio no treino', sub: 'Buscar limite absoluto do chassi.', good: { ovr: 1.9, morale: 10, cash: 0, perf: 2, rel: 0, text: 'Equilíbrio perfeito encontrado nas curvas rápidas.' }, bad: { ovr: -1.0, morale: -8, cash: -1.3, perf: 0, rel: -3, text: 'Destruição de jogo de pneus e suspensão.' } },
+    { id: 'e14', title: 'Jantar estratégico com o chefe de equipe', sub: 'Conversa aberta sobre o futuro do projeto.', good: { ovr: 0.9, morale: 16, cash: 1.4, perf: 1, rel: 1, text: 'Confiança renovada e bônus de metas.' }, bad: { ovr: -0.5, morale: -12, cash: 0, perf: 0, rel: 0, text: 'Cobrança dura deixou pressão extra.' } },
+    { id: 'e15', title: 'Ignorar alerta de chuva leve no radar', sub: 'Manter compostos secos por mais uma volta.', good: { ovr: 1.3, morale: 9, cash: 0.9, perf: 1, rel: 0, text: 'A chuva não veio e você abriu vantagem.' }, bad: { ovr: -1.3, morale: -11, cash: -0.7, perf: 0, rel: -1, text: 'Aquaplanagem no setor 2.' } },
+    { id: 'e16', title: 'Estudar onboard de 50 voltas da concorrência', sub: 'Noite inteira analisando traçados.', good: { ovr: 1.6, morale: 6, cash: 0, perf: 1, rel: 1, text: 'Apex otimizado em todas as curvas.' }, bad: { ovr: -0.6, morale: -8, cash: 0, perf: 0, rel: -1, text: 'Sono acumulado reduziu reflexos.' } },
+    { id: 'e17', title: 'Aceitar convite de corrida de resistência em simulador 24h', sub: 'Fim de semana livre antes da viagem.', good: { ovr: 1.2, morale: 8, cash: 1.1, perf: 0, rel: 1, text: 'Leitura de tráfego afiadíssima.' }, bad: { ovr: -0.7, morale: -7, cash: 0, perf: 0, rel: -1, text: 'Cansaço mental na chegada ao circuito.' } },
+    { id: 'e18', title: 'Ajustar pressão dos freios para o calor do Bahrein', sub: 'Decisão fora do manual padrão.', good: { ovr: 1.0, morale: 7, cash: 0.5, perf: 1, rel: 3, text: 'Frenagens consistentes do início ao fim.' }, bad: { ovr: -0.6, morale: -9, cash: -0.8, perf: -1, rel: -3, text: 'Fading nos discos no stint decisivo.' } },
+    { id: 'e19', title: 'Participar de clínica de jovens pilotos', sub: 'Mentoria na base do automobilismo.', good: { ovr: 0.8, morale: 14, cash: 0.7, perf: 0, rel: 0, text: 'Liderança reconhecida no paddock.' }, bad: { ovr: -0.3, morale: -4, cash: -0.3, perf: 0, rel: 0, text: 'Agenda apertada reduziu descanso.' } },
+    { id: 'e20', title: 'Apostar em acerto de baixo arrasto para Le Mans', sub: 'Tudo ou nada na reta Mulsanne.', good: { ovr: 1.5, morale: 10, cash: 1.5, perf: 3, rel: -1, text: 'Velocidade de ponta inalcançável!' }, bad: { ovr: -1.1, morale: -10, cash: -0.9, perf: -2, rel: -2, text: 'Carro inguiável nas curvas Porsche.' } },
+    { id: 'e21', title: 'Reavaliar contrato com agente independente', sub: 'Mesa de negociação fora do circuito.', good: { ovr: 0.4, morale: 8, cash: 3.5, perf: 0, rel: 0, text: 'Excelente acordo comercial fechado.' }, bad: { ovr: -0.5, morale: -10, cash: -1.0, perf: 0, rel: 0, text: 'Ruído político atrapalhou o foco.' } },
+    { id: 'e22', title: 'Testar câmera térmica no asfalto noturno', sub: 'Leitura de aderência em tempo real.', good: { ovr: 1.2, morale: 6, cash: 0.4, perf: 2, rel: 2, text: 'Janelas de pneu mapeadas com precisão.' }, bad: { ovr: -0.4, morale: -5, cash: -0.5, perf: 0, rel: -1, text: 'Falha de calibração no primeiro stint.' } },
+    { id: 'e23', title: 'Assumir a largada na chuva em Interlagos', sub: 'Risco máximo logo na curva do Laranjinha.', good: { ovr: 2.1, morale: 15, cash: 1.3, perf: 1, rel: 0, text: 'Ganhou 5 posições na primeira volta!' }, bad: { ovr: -1.4, morale: -14, cash: -1.1, perf: 0, rel: -2, text: 'Rodada na saída do S do Senna.' } },
+    { id: 'e24', title: 'Solicitar reforço de mecânicos para pit stop', sub: 'Treino intensivo de rodas.', good: { ovr: 0.5, morale: 8, cash: -1.2, perf: 0, rel: 3, text: 'Paradas relâmpago durante o FCY.' }, bad: { ovr: -0.3, morale: -6, cash: -1.2, perf: -1, rel: 0, text: 'Erro de porca custou punição.' } },
+    { id: 'e25', title: 'Defender publicamente o BoP da categoria', sub: 'Entrevista ao vivo após a bandeira quadriculada.', good: { ovr: 0.6, morale: 11, cash: 1.0, perf: 1, rel: 1, text: 'Boa relação com comissários e imprensa.' }, bad: { ovr: -0.5, morale: -9, cash: -0.6, perf: -1, rel: 0, text: 'Multa leve e clima azedo.' } },
+    { id: 'e26', title: 'Fazer retiro de concentração no Japão', sub: 'Preparação antes de Fuji.', good: { ovr: 1.7, morale: 12, cash: -0.5, perf: 1, rel: 2, text: 'Foco absoluto para o setor final.' }, bad: { ovr: -0.6, morale: -6, cash: -0.5, perf: 0, rel: 0, text: 'Adaptação de fuso mais difícil que o previsto.' } },
+    { id: 'e27', title: 'Arriscar economia extrema de combustível', sub: 'Lift-and-coast em todas as zonas de frenagem.', good: { ovr: 1.4, morale: 9, cash: 1.1, perf: 1, rel: 2, text: 'Um pit stop a menos garantiu o pódio!' }, bad: { ovr: -0.8, morale: -8, cash: 0, perf: -2, rel: 0, text: 'Perda de ritmo facilitou ultrapassagens.' } },
+    { id: 'e28', title: 'Aceitar desafio de volta lançada com o carro reserva', sub: 'Teste de adaptação imediata.', good: { ovr: 1.8, morale: 10, cash: 0.8, perf: 1, rel: 1, text: 'Adaptação instantânea impressionou a fábrica.' }, bad: { ovr: -0.9, morale: -9, cash: -0.8, perf: 0, rel: -1, text: 'Saída de traseira na chicane.' } }
+];
+
+const RETRO_SCENARIOS = [
+    { id: '1966', badge: '1966 • CLÁSSICO', title: 'Ford vs Ferrari', sub: 'Ken Miles • Ford GT40 Mk.II', perf: 94, rel: 82, ovr: 94, style: 'agressivo', color: '#0055a4', desc: 'Desafie a Ferrari 330 P3 em La Sarthe.', rivals: [
+        { name: 'Ferrari 330 P3 #21', perf: 94, rel: 77, color: '#e10600' },
+        { name: 'Ford GT40 Mk.II #2', perf: 93, rel: 84, color: '#38bdf8' },
+        { name: 'Chaparral 2D #9', perf: 87, rel: 72, color: '#f3f4f6' }
+    ]},
+    { id: '1988', badge: '1988 • GRUPO C', title: 'Jaguar vs Porsche', sub: 'Jan Lammers • Jaguar XJR-9LM', perf: 95, rel: 85, ovr: 93, style: 'agressivo', color: '#a855f7', desc: 'Velocidade máxima na reta Mulsanne contra o 962C.', rivals: [
+        { name: 'Porsche 962C #17', perf: 95, rel: 89, color: '#e10600' },
+        { name: 'Sauber-Mercedes C9', perf: 94, rel: 79, color: '#9ca3af' },
+        { name: 'Toyota 88C #36', perf: 86, rel: 82, color: '#ef4444' }
+    ]},
+    { id: '2016', badge: '2016 • LMP1', title: 'O Drama da Toyota', sub: 'K. Nakajima • TS050 Hybrid', perf: 96, rel: 80, ovr: 93, style: 'tecnico', color: '#e10600', desc: 'Sobreviva até a bandeira quadriculada contra o Porsche 919.', rivals: [
+        { name: 'Porsche 919 Hybrid #2', perf: 95, rel: 90, color: '#f3f4f6' },
+        { name: 'Audi R18 #8', perf: 93, rel: 88, color: '#71717a' },
+        { name: 'Toyota TS050 #6', perf: 95, rel: 85, color: '#b91c1c' }
+    ]},
+    { id: '2023', badge: '2023 • CENTENÁRIO', title: 'Retorno da Ferrari', sub: 'A. Pier Guidi • Ferrari 499P #51', perf: 95, rel: 89, ovr: 94, style: 'consistente', color: '#e10600', desc: 'Dispute os 100 anos de Le Mans contra Toyota e Cadillac.', rivals: [
+        { name: 'Toyota GR010 #8', perf: 95, rel: 94, color: '#ef4444' },
+        { name: 'Cadillac V-Series.R #2', perf: 91, rel: 89, color: '#eab308' },
+        { name: 'Porsche 963 #5', perf: 90, rel: 85, color: '#f3f4f6' }
+    ]},
+    { id: '2025', badge: '2025/26 • HIPERCARRO', title: 'Era de Ouro Hypercar', sub: 'Kévin Estre • Porsche 963 #6', perf: 94, rel: 91, ovr: 94, style: 'agressivo', color: '#f3f4f6', desc: 'O grid mais competitivo da história do Endurance.', rivals: [
+        { name: 'Ferrari 499P #50', perf: 95, rel: 90, color: '#e10600' },
+        { name: 'Toyota GR010 #8', perf: 94, rel: 95, color: '#ef4444' },
+        { name: 'Aston Martin Valkyrie', perf: 89, rel: 83, color: '#22c55e' },
+        { name: 'BMW M Hybrid V8', perf: 89, rel: 86, color: '#0055a4' }
+    ]}
+];
+
+/**
+ * ============================================================================
+ * 3. APPLICATION ENGINE
+ * ============================================================================
+ */
+class WECGloryApp {
+    constructor() {
+        this.view = 'home';
+        this.career = null;
+        this.team = null;
+        this.duelCode = null;
+        this.duelRole = null;
+        this.duelData = null;
+        this.duelUnsub = null;
+        this.loadFromStorage();
+        this.bindBroadcast();
+        this.render();
+    }
+
+    saveToStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                career: this.career,
+                team: this.team,
+                duelCode: this.duelCode,
+                duelRole: this.duelRole
+            }));
+        } catch (e) { console.warn(e); }
+    }
+
+    loadFromStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed.career) this.career = parsed.career;
+            if (parsed.team) this.team = parsed.team;
+            if (parsed.duelCode) {
+                this.duelCode = parsed.duelCode;
+                this.duelRole = parsed.duelRole || 'p1';
+            }
+        } catch (e) { console.warn(e); }
+    }
+
+    bindBroadcast() {
+        if (!duelChannel) return;
+        duelChannel.onmessage = (ev) => {
+            const msg = ev.data;
+            if (msg && msg.type === 'room_update' && msg.code === this.duelCode) {
+                this.duelData = msg.data;
+                if (this.view === 'duel_room') this.render();
+            }
+        };
+    }
+
+    toast(title, msg, type = 'info') {
+        const box = document.getElementById('toast-container');
+        const cls = {
+            info: 'border-wec-blue text-blue-300',
+            success: 'border-wec-pos text-emerald-300',
+            warning: 'border-wec-gold text-amber-300',
+            danger: 'border-wec-red text-red-300'
+        }[type] || 'border-telemetry-border text-zinc-200';
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto bg-telemetry-card/95 border ${cls} rounded-xl p-3 shadow-2xl backdrop-blur-md`;
+        el.innerHTML = `<div class="text-[11px] font-mono font-bold uppercase text-white">${title}</div><div class="text-xs text-zinc-300 mt-0.5">${msg}</div>`;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 3800);
+    }
+
+    openModal(html) {
+        const box = document.getElementById('modal-box');
+        const ov = document.getElementById('modal-overlay');
+        box.innerHTML = html;
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+    }
+
+    closeModal() {
+        const ov = document.getElementById('modal-overlay');
+        ov.classList.add('hidden');
+        ov.classList.remove('flex');
+    }
+
+    copyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch {}
+        document.body.removeChild(ta);
+        this.toast('Copiado', `Código ${text} copiado.`, 'success');
+    }
+
+    exportSaveModal() {
+        const payload = JSON.stringify({ career: this.career, team: this.team }, null, 2);
+        this.openModal(`
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="font-display font-bold text-xl text-white">Salvar / Exportar Carreira</h3>
+                <button onclick="app.closeModal()" class="text-zinc-400 text-xl">&times;</button>
+            </div>
+            <p class="text-xs text-zinc-400 mb-2">Seu progresso já é salvo automaticamente no navegador. Você pode copiar o JSON abaixo ou importar um backup.</p>
+            <textarea id="export-json" class="w-full h-44 p-3 rounded-xl bg-telemetry-bg border border-telemetry-border font-mono text-[11px] text-zinc-200">${payload}</textarea>
+            <div class="flex flex-wrap gap-2 justify-end mt-3">
+                <button onclick="app.copyText(document.getElementById('export-json').value)" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">Copiar JSON</button>
+                <button onclick="app.importSaveJson()" class="px-3.5 py-2 rounded-lg bg-wec-red hover:bg-red-600 text-xs font-bold text-white">Importar JSON</button>
+            </div>
+        `);
+    }
+
+    importSaveJson() {
+        try {
+            const raw = document.getElementById('export-json').value;
+            const data = JSON.parse(raw);
+            if (data.career) this.career = data.career;
+            if (data.team) this.team = data.team;
+            this.saveToStorage();
+            this.closeModal();
+            this.view = this.career ? 'career' : 'home';
+            this.render();
+            this.toast('Importado', 'Save restaurado com sucesso!', 'success');
+        } catch {
+            this.toast('Erro', 'JSON inválido.', 'danger');
+        }
+    }
+
+    confirmResetModal() {
+        this.openModal(`
+            <h3 class="font-display font-bold text-xl text-white">Resetar Progresso?</h3>
+            <p class="text-xs text-zinc-400 mt-1.5">Isso apagará sua carreira de piloto (16–50 anos) e equipe salvas localmente.</p>
+            <div class="flex gap-2 justify-end mt-5">
+                <button onclick="app.closeModal()" class="px-4 py-2 rounded-lg bg-zinc-800 text-xs font-semibold text-zinc-200">Cancelar</button>
+                <button onclick="app.resetAll()" class="px-4 py-2 rounded-lg bg-wec-red text-xs font-black text-white">Confirmar Reset</button>
+            </div>
+        `);
+    }
+
+    resetAll() {
+        localStorage.removeItem(STORAGE_KEY);
+        this.career = null;
+        this.team = null;
+        this.closeModal();
+        this.goHome();
+        this.toast('Resetado', 'Dados locais limpos.', 'warning');
+    }
+
+    goHome() {
+        this.view = 'home';
+        this.render();
+    }
+
+    updateHudPills() {
+        const el = document.getElementById('hud-career-pills');
+        if (!this.career || this.view === 'home') {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+            return;
+        }
+        const c = this.career;
+        const phase = getCareerPhase(c.age);
+        const tier = TIERS.find(t => t.id === c.tierId) || TIERS[0];
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        el.innerHTML = `
+            <span class="px-2 py-0.5 rounded bg-telemetry-card border border-telemetry-border text-white font-bold">${c.flag} ${c.name} #${c.number}</span>
+            <span class="px-2 py-0.5 rounded border ${phase.badge}">${c.age}a &bull; ${phase.label.split(' ')[0]}</span>
+            <span class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200">${tier.short}</span>
+            <span class="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-700/50 text-wec-gold font-bold">OVR ${Math.floor(c.ovr)}</span>
+            <span class="px-2 py-0.5 rounded bg-telemetry-card border border-telemetry-border text-zinc-400">${c.year}</span>
+        `;
+    }
+
+    /* ----------------------------------------------------------------------
+     * CAREER (16-50) + BLIND EVENTS + RACES + RETIREMENT + TROPHIES
+     * ---------------------------------------------------------------------- */
+    createCareer(name, number, countryCode, styleId) {
+        const c = COUNTRIES.find(x => x.code === countryCode) || COUNTRIES[0];
+        const startTeam = TEAMS_BY_TIER.gt4[0];
+        this.career = {
+            name: (name || 'Piloto WEC').trim(),
+            number: parseInt(number, 10) || 27,
+            flag: c.flag,
+            style: styleId,
+            age: 16,
+            year: 2026,
+            ovr: 58,
+            morale: 75,
+            cash: 2.5,
+            tierId: 'gt4',
+            teamId: startTeam.id,
+            retired: false,
+            roundIdx: 0,
+            eventDone: false,
+            lastEventReveal: null,
+            usedEventIds: [],
+            tempPerfBonus: 0,
+            tempRelBonus: 0,
+            tempLeMansBonus: 0,
+            trophies: { wecTitles: 0, leMansWins: 0, classTitles: 0, wins: 0, podiums: 0, poles: 0, races: 0 },
+            history: [],
+            standings: []
+        };
+        this.initCareerSeason();
+        this.career.feed = [`🚀 Carreira iniciada aos 16 anos na ${startTeam.name} (${startTeam.car}).`];
+        this.saveToStorage();
+        this.view = 'career';
+        this.render();
+    }
+
+    initCareerSeason() {
+        const c = this.career;
+        const teams = TEAMS_BY_TIER[c.tierId] || TEAMS_BY_TIER.gt4;
+        c.standings = teams.map(t => {
+            const isP = t.id === c.teamId;
+            return {
+                id: isP ? 'player' : t.id,
+                name: isP ? c.name : t.mates[0],
+                teamName: t.name,
+                car: t.car,
+                flag: isP ? c.flag : '🏁',
+                color: t.color,
+                perf: t.perf,
+                rel: t.rel,
+                ovr: isP ? Math.round(c.ovr) : Math.min(96, t.perf + 1),
+                style: isP ? c.style : ['agressivo', 'tecnico', 'consistente'][Math.floor(Math.random() * 3)],
+                isPlayer: isP,
+                points: 0, wins: 0, podiums: 0
+            };
+        });
+        c.roundIdx = 0;
+        c.eventDone = false;
+        c.lastEventReveal = null;
+        c.tempPerfBonus = 0;
+        c.tempRelBonus = 0;
+        c.tempLeMansBonus = 0;
+        this.rollBlindChoices();
+    }
+
+    rollBlindChoices() {
+        const c = this.career;
+        const pool = BLIND_EVENTS.filter(e => !c.usedEventIds.includes(e.id));
+        const src = pool.length >= 3 ? pool : BLIND_EVENTS;
+        const copy = [...src].sort(() => Math.random() - 0.5);
+        c.blindChoices = copy.slice(0, 3).map(e => e.id);
+    }
+
+    pickBlindEvent(eventId) {
+        const c = this.career;
+        if (!c || c.eventDone || c.retired) return;
+        const ev = BLIND_EVENTS.find(e => e.id === eventId) || BLIND_EVENTS[0];
+        const st = DRIVING_STYLES[c.style] || DRIVING_STYLES.consistente;
+        const phase = getCareerPhase(c.age);
+
+        // Positive probability influenced by morale & style
+        const goodProb = Math.min(0.82, Math.max(0.28, 0.54 + (c.morale - 70) * 0.004 + (c.style === 'tecnico' ? 0.05 : 0)));
+        const isGood = Math.random() < goodProb;
+        const out = isGood ? ev.good : ev.bad;
+
+        const ovrDelta = parseFloat((out.ovr * (isGood ? st.evoMult : 1)).toFixed(1));
+        c.ovr = Math.max(45, Math.min(99, parseFloat((c.ovr + ovrDelta).toFixed(1))));
+        c.morale = Math.max(15, Math.min(100, c.morale + out.morale));
+        c.cash = Math.max(0, parseFloat((c.cash + out.cash).toFixed(1)));
+        c.tempPerfBonus += out.perf;
+        c.tempRelBonus += out.rel;
+        if (isGood && phase.id === 'auge') c.tempLeMansBonus += 1.2;
+
+        c.usedEventIds.push(ev.id);
+        c.eventDone = true;
+        c.lastEventReveal = {
+            title: ev.title,
+            isGood,
+            text: out.text,
+            ovrDelta,
+            moraleDelta: out.morale,
+            cashDelta: out.cash,
+            perfDelta: out.perf,
+            relDelta: out.rel
+        };
+
+        const p = c.standings.find(s => s.isPlayer);
+        if (p) p.ovr = Math.round(c.ovr);
+
+        const sign = (v) => (v > 0 ? `+${v}` : `${v}`);
+        c.feed.unshift(`${isGood ? '🟢' : '🔴'} <strong>${ev.title}</strong>: ${out.text} (OVR ${sign(ovrDelta)}, Moral ${sign(out.morale)}, Caixa €${sign(out.cash)}M)`);
+        this.saveToStorage();
+        this.render();
+    }
+
+    simCareerRace() {
+        const c = this.career;
+        if (!c || c.retired) return;
+        if (!c.eventDone) {
+            this.toast('Evento Pendente', 'Escolha 1 dos 3 eventos às cegas antes da etapa.', 'warning');
+            return;
+        }
+        if (c.roundIdx >= WEC_CALENDAR.length) return;
+
+        const round = WEC_CALENDAR[c.roundIdx];
+        const ptsTable = round.isLeMans ? POINTS_LM : POINTS_STD;
+        const rain = Math.random() < round.rainProb;
+        const fcy = Math.random() < (round.isLeMans ? 0.55 : 0.25);
+        const phase = getCareerPhase(c.age);
+
+        const scored = c.standings.map(s => {
+            const st = DRIVING_STYLES[s.style] || DRIVING_STYLES.consistente;
+            const pBonus = s.isPlayer ? c.tempPerfBonus : 0;
+            const rBonus = s.isPlayer ? c.tempRelBonus : 0;
+            const lmBonus = round.isLeMans ? (st.leMansBonus + (s.isPlayer ? c.tempLeMansBonus : 0)) : 0;
+            const wetBonus = rain ? st.wetBonus : 0;
+            const ageRace = s.isPlayer ? phase.raceDelta : 0;
+
+            const qScore = (s.perf + pBonus) * 0.55 + s.ovr * 0.45 + st.qualiBonus + wetBonus + (Math.random() * 7 - 3.5);
+            const dnfChance = Math.max(0.004, ((100 - (s.rel + rBonus)) / 100) * 0.08 + st.dnfPenalty + (s.isPlayer ? phase.dnfDelta : 0));
+            const dnf = Math.random() < dnfChance * (round.isLeMans ? 1.3 : 0.85);
+            const rScore = (s.perf + pBonus) * 0.52 + s.ovr * 0.48 + st.raceBonus + wetBonus + lmBonus + ageRace + (Math.random() * 9 - 4.5);
+            return { s, qScore, rScore, dnf };
+        });
+
+        const pole = [...scored].sort((a, b) => b.qScore - a.qScore)[0];
+        scored.sort((a, b) => a.dnf !== b.dnf ? (a.dnf ? 1 : -1) : b.rScore - a.rScore);
+
+        scored.forEach((item, idx) => {
+            const pts = (!item.dnf && idx < ptsTable.length) ? ptsTable[idx] : 0;
+            item.s.points += pts;
+            if (!item.dnf && idx === 0) item.s.wins++;
+            if (!item.dnf && idx < 3) item.s.podiums++;
+
+            if (item.s.isPlayer) {
+                const pos = item.dnf ? 'DNF' : idx + 1;
+                c.trophies.races++;
+                if (pole.s.isPlayer) c.trophies.poles++;
+                if (pos === 1) {
+                    c.trophies.wins++;
+                    if (round.isLeMans) c.trophies.leMansWins++;
+                    c.cash = parseFloat((c.cash + (round.isLeMans ? 3.5 : 1.2)).toFixed(1));
+                } else if (typeof pos === 'number' && pos <= 3) {
+                    c.trophies.podiums++;
+                    c.cash = parseFloat((c.cash + 0.6).toFixed(1));
+                }
+                const delta = (pos === 1 ? 0.5 : (typeof pos === 'number' && pos <= 5 ? 0.25 : 0.1)) * (phase.ovrDelta > 0 ? 1 : 0.3);
+                c.ovr = Math.max(45, Math.min(99, parseFloat((c.ovr + delta).toFixed(1))));
+                item.s.ovr = Math.round(c.ovr);
+
+                const icon = pos === 1 ? '🏆' : (pos === 'DNF' ? '💥' : (pos <= 3 ? '🥉' : '🏁'));
+                c.feed.unshift(`${icon} <strong>${round.name}</strong>${rain ? ' 🌧️' : ''}${fcy ? ' ⚠️FCY' : ''}: ${pos === 'DNF' ? 'DNF' : `P${pos}`} (+${pts} pts)${pole.s.isPlayer ? ' • POLE' : ''}`);
+            }
+        });
+
+        c.roundIdx++;
+        this.saveToStorage();
+        if (c.roundIdx >= WEC_CALENDAR.length) {
+            this.finishCareerSeason();
+        } else {
+            this.render();
+        }
+    }
+
+    simCareerFullSeason() {
+        const c = this.career;
+        if (!c || c.retired) return;
+        if (!c.eventDone) {
+            const firstChoice = (c.blindChoices && c.blindChoices[0]) || BLIND_EVENTS[0].id;
+            this.pickBlindEvent(firstChoice);
+        }
+        while (c.roundIdx < WEC_CALENDAR.length && !c.retired) {
+            this.simCareerRace();
+        }
+    }
+
+    finishCareerSeason() {
+        const c = this.career;
+        const sorted = [...c.standings].sort((a, b) => b.points - a.points);
+        const rank = sorted.findIndex(s => s.isPlayer) + 1;
+        const pEntry = sorted.find(s => s.isPlayer);
+        const tier = TIERS.find(t => t.id === c.tierId) || TIERS[0];
+
+        if (rank === 1) {
+            c.trophies.classTitles++;
+            if (c.tierId === 'hypercar') c.trophies.wecTitles++;
+        }
+
+        c.history.unshift({
+            year: c.year, age: c.age, tier: tier.short, team: pEntry.teamName,
+            pos: rank, pts: pEntry.points, wins: pEntry.wins
+        });
+
+        // Age & phase progression at season end
+        const nextAge = c.age + 1;
+        const mustRetire = nextAge > 50;
+        const phase = getCareerPhase(nextAge);
+        c.ovr = Math.max(45, Math.min(99, parseFloat((c.ovr + phase.ovrDelta).toFixed(1))));
+
+        // Offers
+        const nextTierObj = TIERS[Math.min(TIERS.length - 1, tier.level)];
+        const canPromote = tier.id !== 'hypercar' && (c.ovr >= nextTierObj.minOvr - 4 || rank <= 2);
+        const offers = [];
+        if (canPromote) {
+            (TEAMS_BY_TIER[nextTierObj.id] || []).slice(0, 2).forEach(t => offers.push({ ...t, tierId: nextTierObj.id, tierShort: nextTierObj.short, promo: true }));
+        }
+        (TEAMS_BY_TIER[c.tierId] || []).slice(0, 2).forEach(t => offers.push({ ...t, tierId: c.tierId, tierShort: tier.short, promo: false }));
+
+        this.saveToStorage();
+        this.render();
+
+        this.openModal(`
+            <div>
+                <div class="text-center mb-4">
+                    <div class="text-3xl mb-1">${rank === 1 ? '🏆' : '🏁'}</div>
+                    <h3 class="font-display font-bold text-2xl text-white">Fim da Temporada ${c.year} (${c.age} anos)</h3>
+                    <p class="text-xs text-zinc-400 mt-1">Resultado: <strong class="text-wec-gold">${rank}º lugar</strong> na ${tier.short} &bull; ${pEntry.points} pts</p>
+                </div>
+
+                ${mustRetire ? `
+                    <div class="p-4 rounded-xl bg-amber-950/50 border border-wec-gold text-center space-y-3">
+                        <div class="text-sm font-bold text-wec-gold">Aposentadoria Obrigatória aos 50 Anos</div>
+                        <p class="text-xs text-zinc-300">Sua carreira lendária no Endurance chegou ao fim após ${c.history.length} temporadas.</p>
+                        <button onclick="app.retireNow()" class="px-5 py-2.5 rounded-xl bg-wec-gold text-black text-xs font-black uppercase">Abrir Hall da Fama</button>
+                    </div>
+                ` : `
+                    <div class="text-[10px] font-mono uppercase text-zinc-400 mb-2">Contratos para ${c.year + 1} (você terá ${nextAge} anos):</div>
+                    <div class="space-y-2 mb-4">
+                        ${offers.map(o => `
+                            <div class="flex items-center justify-between p-3 rounded-xl bg-telemetry-card2 border ${o.promo ? 'border-wec-gold/60' : 'border-telemetry-border'}">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${o.promo ? 'bg-amber-950 text-wec-gold' : 'bg-zinc-800 text-zinc-300'}">${o.tierShort}${o.promo ? ' ↑' : ''}</span>
+                                        <span class="text-sm font-bold text-white">${o.name}</span>
+                                    </div>
+                                    <div class="text-[11px] text-zinc-400">${o.car} &bull; Perf ${o.perf} | Conf ${o.rel}</div>
+                                </div>
+                                <button onclick="app.acceptCareerOffer('${o.tierId}','${o.id}',${nextAge})" class="px-3 py-1.5 rounded-lg bg-wec-red hover:bg-red-600 text-xs font-bold text-white">Assinar</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="flex justify-between items-center pt-3 border-t border-telemetry-border">
+                        <span class="text-[11px] text-zinc-400">Deseja pendurar o capacete?</span>
+                        <button onclick="app.retireNow()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-amber-300 border border-amber-700/50">Aposentar-se Agora</button>
+                    </div>
+                `}
+            </div>
+        `);
+    }
+
+    acceptCareerOffer(tierId, teamId, nextAge) {
+        const c = this.career;
+        c.year++;
+        c.age = nextAge;
+        c.tierId = tierId;
+        c.teamId = teamId;
+        this.initCareerSeason();
+        c.feed.unshift(`✍️ Temporada ${c.year} (${c.age} anos): Novo contrato na ${TIERS.find(t => t.id === tierId).short}.`);
+        this.saveToStorage();
+        this.closeModal();
+        this.render();
+    }
+
+    retireNow() {
+        this.career.retired = true;
+        this.saveToStorage();
+        this.closeModal();
+        this.render();
+    }
+
+    /* ----------------------------------------------------------------------
+     * DUEL MODE (1v1 ONLINE + LOCAL BROADCAST)
+     * ---------------------------------------------------------------------- */
+    genRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+    }
+
+    writeDuelRoomLocal(code, data) {
+        localStorage.setItem(DUEL_LS_PREFIX + code, JSON.stringify(data));
+        if (duelChannel) duelChannel.postMessage({ type: 'room_update', code, data });
+    }
+
+    readDuelRoomLocal(code) {
+        try {
+            const raw = localStorage.getItem(DUEL_LS_PREFIX + code);
+            return raw ? JSON.parse(raw) : null;
+        } catch { return null; }
+    }
+
+    async createDuelRoom() {
+        const name = (document.getElementById('d-name')?.value || 'Piloto 1').trim();
+        const num = parseInt(document.getElementById('d-num')?.value || '51', 10);
+        const flagCode = document.getElementById('d-flag')?.value || 'BR';
+        const style = document.querySelector('input[name="d-style"]:checked')?.value || 'agressivo';
+        const seasons = parseInt(document.getElementById('d-seasons')?.value || '3', 10);
+        const flag = (COUNTRIES.find(x => x.code === flagCode) || COUNTRIES[0]).flag;
+        const code = this.genRoomCode();
+
+        const data = {
+            code,
+            status: 'waiting',
+            totalSeasons: seasons,
+            currentSeason: 1,
+            roundIdx: 0,
+            lastEvent: `Sala ${code} criada por ${name}. Envie o código ao seu amigo!`,
+            p1: { name, num, flag, style, age: 18, ovr: 78, points: 0, wins: 0, leMansWins: 0, lastPos: '-' },
+            p2: null
+        };
+
+        this.writeDuelRoomLocal(code, data);
+        if (db && currentUser) {
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'wec_duels', code), data);
+            } catch {}
+        }
+
+        this.duelCode = code;
+        this.duelRole = 'p1';
+        this.duelData = data;
+        this.saveToStorage();
+        this.subscribeDuel(code);
+        this.view = 'duel_room';
+        this.render();
+    }
+
+    async joinDuelRoom() {
+        const code = (document.getElementById('d-code')?.value || '').trim().toUpperCase();
+        const name = (document.getElementById('d-name')?.value || 'Piloto 2').trim();
+        const num = parseInt(document.getElementById('d-num')?.value || '8', 10);
+        const flagCode = document.getElementById('d-flag')?.value || 'FR';
+        const style = document.querySelector('input[name="d-style"]:checked')?.value || 'tecnico';
+        const flag = (COUNTRIES.find(x => x.code === flagCode) || COUNTRIES[0]).flag;
+
+        if (!code) {
+            this.toast('Código ausente', 'Digite o código da sala.', 'warning');
+            return;
+        }
+
+        let room = this.readDuelRoomLocal(code);
+        if (!room && db && currentUser) {
+            try {
+                const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'wec_duels', code));
+                if (snap.exists()) room = snap.data();
+            } catch {}
+        }
+
+        if (!room) {
+            // Auto-create mirror room if testing across isolated tabs without cloud
+            room = {
+                code, status: 'racing', totalSeasons: 3, currentSeason: 1, roundIdx: 0,
+                lastEvent: `Duelo iniciado na sala ${code}!`,
+                p1: { name: 'Rival', num: 50, flag: '🇮🇹', style: 'consistente', age: 18, ovr: 78, points: 0, wins: 0, leMansWins: 0, lastPos: '-' },
+                p2: null
+            };
+        }
+
+        room.status = 'racing';
+        room.lastEvent = `⚔️ ${name} entrou no duelo!`;
+        room.p2 = { name, num, flag, style, age: 18, ovr: 78, points: 0, wins: 0, leMansWins: 0, lastPos: '-' };
+
+        this.writeDuelRoomLocal(code, room);
+        if (db && currentUser) {
+            try { await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'wec_duels', code), room); } catch {}
+        }
+
+        this.duelCode = code;
+        this.duelRole = 'p2';
+        this.duelData = room;
+        this.saveToStorage();
+        this.subscribeDuel(code);
+        this.view = 'duel_room';
+        this.render();
+    }
+
+    subscribeDuel(code) {
+        if (this.duelUnsub) { this.duelUnsub(); this.duelUnsub = null; }
+        const local = this.readDuelRoomLocal(code);
+        if (local) this.duelData = local;
+
+        if (db && currentUser) {
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'wec_duels', code);
+            this.duelUnsub = onSnapshot(ref, (snap) => {
+                if (snap.exists()) {
+                    this.duelData = snap.data();
+                    this.writeDuelRoomLocal(code, this.duelData);
+                    if (this.view === 'duel_room') this.render();
+                }
+            }, () => {});
+        }
+    }
+
+    async simDuelRace() {
+        const d = this.duelData;
+        if (!d || !d.p1 || !d.p2 || d.status !== 'racing') return;
+        const round = WEC_CALENDAR[d.roundIdx];
+        const ptsTable = round.isLeMans ? POINTS_LM : POINTS_STD;
+
+        const simP = (p) => {
+            const st = DRIVING_STYLES[p.style] || DRIVING_STYLES.consistente;
+            const score = p.ovr * 0.65 + 86 * 0.35 + st.raceBonus + (round.isLeMans ? st.leMansBonus : 0) + (Math.random() * 11 - 5.5);
+            const dnf = Math.random() < (0.035 + st.dnfPenalty);
+            const pos = dnf ? 'DNF' : (score > 93 ? 1 : score > 91 ? 2 : score > 89 ? 3 : score > 87 ? 4 : score > 85 ? 5 : 7);
+            const pts = typeof pos === 'number' ? (ptsTable[pos - 1] || 4) : 0;
+            return {
+                ...p,
+                points: p.points + pts,
+                wins: p.wins + (pos === 1 ? 1 : 0),
+                leMansWins: p.leMansWins + (pos === 1 && round.isLeMans ? 1 : 0),
+                ovr: Math.min(99, parseFloat((p.ovr + 0.45).toFixed(1))),
+                lastPos: pos === 'DNF' ? 'DNF' : `P${pos}`,
+                ptsEarned: pts
+            };
+        };
+
+        const p1 = simP(d.p1);
+        const p2 = simP(d.p2);
+        let nextRound = d.roundIdx + 1;
+        let nextSeason = d.currentSeason;
+        let status = 'racing';
+
+        if (nextRound >= WEC_CALENDAR.length) {
+            p1.age++; p2.age++;
+            if (nextSeason >= d.totalSeasons) {
+                status = 'finished';
+                nextRound = WEC_CALENDAR.length;
+            } else {
+                nextRound = 0;
+                nextSeason++;
+            }
+        }
+
+        const updated = {
+            ...d, p1, p2, roundIdx: nextRound, currentSeason: nextSeason, status,
+            lastEvent: `${round.flag} ${round.name}: ${p1.name} (${p1.lastPos}, +${p1.ptsEarned}) vs ${p2.name} (${p2.lastPos}, +${p2.ptsEarned})`
+        };
+
+        this.duelData = updated;
+        this.writeDuelRoomLocal(d.code, updated);
+        if (db && currentUser) {
+            try { await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'wec_duels', d.code), updated); } catch {}
+        }
+        this.render();
+    }
+
+    /* ----------------------------------------------------------------------
+     * TEAM PRINCIPAL & RETRO
+     * ---------------------------------------------------------------------- */
+    startTeam(teamId) {
+        const t = TEAMS_BY_TIER.hypercar.find(x => x.id === teamId) || TEAMS_BY_TIER.hypercar[0];
+        this.team = {
+            id: t.id, name: t.name, car: t.car, color: t.color, year: 2026,
+            budget: t.budget, aero: t.perf, hybrid: t.perf - 1, rel: t.rel, pit: 85,
+            lineup: t.mates.map((m, i) => ({ id: `init_${i}`, name: m, flag: '🏁', ovr: 90 + (i === 0 ? 2 : 0) })),
+            roundIdx: 0, titles: 0, leMansWins: 0,
+            standings: TEAMS_BY_TIER.hypercar.map(x => ({ id: x.id, name: x.name, color: x.color, perf: x.perf, rel: x.rel, isPlayer: x.id === t.id, points: 0, wins: 0 }))
+        };
+        this.saveToStorage();
+        this.view = 'team';
+        this.render();
+    }
+
+    upgradeTeamDept(dept) {
+        const tp = this.team;
+        const cost = { aero: 4.5, hybrid: 5.0, rel: 4.0, pit: 3.0 }[dept];
+        if (tp.budget < cost) { this.toast('Sem Caixa', `Precisa de €${cost}M.`, 'danger'); return; }
+        tp.budget = parseFloat((tp.budget - cost).toFixed(1));
+        tp[dept] = Math.min(99, tp[dept] + 2);
+        const p = tp.standings.find(s => s.isPlayer);
+        if (p) { p.perf = Math.round((tp.aero + tp.hybrid) / 2); p.rel = tp.rel; }
+        this.saveToStorage();
+        this.render();
+    }
+
+    openMarketModal(slot) {
+        this.openModal(`
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="font-display font-bold text-xl text-white">Mercado de Pilotos WEC</h3>
+                <button onclick="app.closeModal()" class="text-zinc-400 text-xl">&times;</button>
+            </div>
+            <div class="space-y-2">
+                ${DRIVER_MARKET.map(dr => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-telemetry-card2 border border-telemetry-border">
+                        <div><div class="text-sm font-bold text-white">${dr.flag} ${dr.name}</div><div class="text-xs text-zinc-400">OVR ${dr.ovr} &bull; Luvas €${(dr.salary * 0.5).toFixed(1)}M</div></div>
+                        <button onclick="app.hireDriver(${slot},'${dr.id}')" class="px-3 py-1.5 rounded-lg bg-wec-blue text-xs font-bold text-white">Contratar</button>
+                    </div>
+                `).join('')}
+            </div>
+        `);
+    }
+
+    hireDriver(slot, id) {
+        const tp = this.team;
+        const dr = DRIVER_MARKET.find(x => x.id === id);
+        const fee = parseFloat((dr.salary * 0.5).toFixed(1));
+        if (tp.budget < fee) { this.toast('Orçamento insuficiente', '', 'danger'); return; }
+        tp.budget = parseFloat((tp.budget - fee).toFixed(1));
+        tp.lineup[slot] = dr;
+        this.saveToStorage();
+        this.closeModal();
+        this.render();
+    }
+
+    simTeamRace() {
+        const tp = this.team;
+        if (tp.roundIdx >= WEC_CALENDAR.length) {
+            const sorted = [...tp.standings].sort((a, b) => b.points - a.points);
+            if (sorted[0].isPlayer) tp.titles++;
+            tp.budget = parseFloat((tp.budget + 14).toFixed(1));
+            tp.year++;
+            tp.roundIdx = 0;
+            tp.standings.forEach(s => { s.points = 0; s.wins = 0; });
+            this.saveToStorage();
+            this.render();
+            return;
+        }
+        const round = WEC_CALENDAR[tp.roundIdx];
+        const ptsTable = round.isLeMans ? POINTS_LM : POINTS_STD;
+        const lineupAvg = tp.lineup.reduce((a, b) => a + b.ovr, 0) / 3;
+        const scored = tp.standings.map(s => {
+            const perf = s.isPlayer ? (tp.aero + tp.hybrid) / 2 : s.perf;
+            const rel = s.isPlayer ? tp.rel : s.rel;
+            const dnf = Math.random() < Math.max(0.01, (100 - rel) * 0.0035);
+            const score = perf * 0.55 + (s.isPlayer ? lineupAvg : 91) * 0.45 + (Math.random() * 9 - 4.5);
+            return { s, score, dnf };
+        }).sort((a, b) => a.dnf !== b.dnf ? (a.dnf ? 1 : -1) : b.score - a.score);
+
+        scored.forEach((r, i) => {
+            const pts = (!r.dnf && i < ptsTable.length) ? ptsTable[i] : 0;
+            r.s.points += pts;
+            if (!r.dnf && i === 0) {
+                r.s.wins++;
+                if (r.s.isPlayer) {
+                    tp.budget = parseFloat((tp.budget + (round.isLeMans ? 10 : 4.5)).toFixed(1));
+                    if (round.isLeMans) tp.leMansWins++;
+                }
+            }
+        });
+        tp.roundIdx++;
+        this.saveToStorage();
+        this.render();
+    }
+
+    runRetro(id) {
+        const sc = RETRO_SCENARIOS.find(x => x.id === id);
+        if (!sc) return;
+        const grid = [
+            { name: `${sc.sub} (VOCÊ)`, perf: sc.perf, rel: sc.rel, isPlayer: true },
+            ...sc.rivals.map(r => ({ ...r, isPlayer: false }))
+        ].map(g => ({
+            ...g,
+            dnf: Math.random() < Math.max(0.01, (100 - g.rel) * 0.007),
+            score: g.perf * 0.6 + g.rel * 0.4 + (Math.random() * 10 - 5)
+        })).sort((a, b) => a.dnf !== b.dnf ? (a.dnf ? 1 : -1) : b.score - a.score);
+
+        this.openModal(`
+            <div class="text-center mb-4">
+                <div class="text-3xl mb-1">${grid[0].isPlayer && !grid[0].dnf ? '🏆' : '🏁'}</div>
+                <h3 class="font-display font-bold text-2xl text-white">${sc.title}</h3>
+                <p class="text-xs text-zinc-400">${sc.badge}</p>
+            </div>
+            <div class="space-y-1.5 mb-4">
+                ${grid.map((g, i) => `
+                    <div class="flex justify-between p-2.5 rounded-lg text-xs ${g.isPlayer ? 'bg-amber-950/50 border border-wec-gold text-white font-bold' : 'bg-telemetry-card2 text-zinc-300'}">
+                        <span>${g.dnf ? 'DNF' : `P${i + 1}`} &bull; ${g.name}</span>
+                        <span class="font-mono">${g.dnf ? 'ABANDONO' : (i === 0 ? '1º LUGAR' : `+${(i * 1.8).toFixed(1)}s`)}</span>
+                    </div>
+                `).join('')}
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="app.closeModal()" class="px-4 py-2 rounded-lg bg-zinc-800 text-xs font-bold text-white">Fechar</button>
+                <button onclick="app.closeModal(); app.runRetro('${sc.id}')" class="px-4 py-2 rounded-lg bg-wec-gold text-black text-xs font-black">Tentar Novamente</button>
+            </div>
+        `);
+    }
+
+    /* ----------------------------------------------------------------------
+     * RENDERERS
+     * ---------------------------------------------------------------------- */
+    render() {
+        this.updateHudPills();
+        const root = document.getElementById('app-root');
+        if (this.view === 'home') root.innerHTML = this.renderHome();
+        else if (this.view === 'create_career') root.innerHTML = this.renderCreateCareer();
+        else if (this.view === 'career') root.innerHTML = this.renderCareer();
+        else if (this.view === 'team_select') root.innerHTML = this.renderTeamSelect();
+        else if (this.view === 'team') root.innerHTML = this.renderTeam();
+        else if (this.view === 'retro') root.innerHTML = this.renderRetro();
+        else if (this.view === 'duel_lobby') root.innerHTML = this.renderDuelLobby();
+        else if (this.view === 'duel_room') root.innerHTML = this.renderDuelRoom();
+    }
+
+    renderHome() {
+        return `
+            <div class="max-w-5xl mx-auto py-4 sm:py-8 space-y-8">
+                <div class="text-center space-y-2.5">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-telemetry-card border border-telemetry-border text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-wec-red live-dot"></span> FIA World Endurance Championship
+                    </div>
+                    <h1 class="font-display font-bold text-5xl sm:text-6xl tracking-tight text-white">WEC <span class="text-wec-red">GLORY</span></h1>
+                    <p class="text-sm text-zinc-400 max-w-xl mx-auto">Carreira dos 16 aos 50 anos, eventos aleatórios às cegas, 24 Horas de Le Mans com pontuação dobrada e Duelos 1v1.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button onclick="app.view = app.career ? 'career' : 'create_career'; app.render();" class="p-6 rounded-2xl bg-telemetry-card border border-telemetry-border hover:border-wec-red text-left transition">
+                        <div class="flex justify-between items-center mb-3"><span class="text-2xl">🏎️</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-red-950 text-red-400 border border-red-900">16–50 ANOS</span></div>
+                        <h2 class="font-display font-bold text-2xl text-white">Carreira de Piloto</h2>
+                        <p class="text-xs text-zinc-400 mt-1">GT4 → LMGT3 → LMP2 → Hypercar Reserva → Hypercar Titular. Eventos às cegas e vitrine de troféus.</p>
+                    </button>
+
+                    <button onclick="app.view = app.duelCode ? 'duel_room' : 'duel_lobby'; if(app.duelCode) app.subscribeDuel(app.duelCode); app.render();" class="p-6 rounded-2xl bg-telemetry-card border border-telemetry-border hover:border-wec-blue text-left transition">
+                        <div class="flex justify-between items-center mb-3"><span class="text-2xl">⚔️</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-900">1v1 ONLINE</span></div>
+                        <h2 class="font-display font-bold text-2xl text-white">Modo Duelos</h2>
+                        <p class="text-xs text-zinc-400 mt-1">Salas com código, 1/3/5 temporadas, placar sincronizado em tempo real e comparação de idade, OVR e Le Mans.</p>
+                    </button>
+
+                    <button onclick="app.view = app.team ? 'team' : 'team_select'; app.render();" class="p-6 rounded-2xl bg-telemetry-card border border-telemetry-border hover:border-wec-pos text-left transition">
+                        <div class="flex justify-between items-center mb-3"><span class="text-2xl">🎧</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-900">HYPERCAR</span></div>
+                        <h2 class="font-display font-bold text-2xl text-white">Chefe de Equipe</h2>
+                        <p class="text-xs text-zinc-400 mt-1">Ferrari, Toyota, Porsche, Cadillac, BMW, Alpine, Peugeot e Aston Martin. Trios de pilotos e P&D.</p>
+                    </button>
+
+                    <button onclick="app.view = 'retro'; app.render();" class="p-6 rounded-2xl bg-telemetry-card border border-telemetry-border hover:border-wec-gold text-left transition">
+                        <div class="flex justify-between items-center mb-3"><span class="text-2xl">🏆</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-wec-gold border border-amber-900">HISTÓRICO</span></div>
+                        <h2 class="font-display font-bold text-2xl text-white">Retrô & Desafios</h2>
+                        <p class="text-xs text-zinc-400 mt-1">1966 Ford vs Ferrari, 1988 Grupo C, 2016 Toyota, 2023 Centenário e 2025/26 Hypercar.</p>
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    renderCreateCareer() {
+        return `
+            <div class="max-w-xl mx-auto py-3">
+                <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-6 space-y-4">
+                    <div>
+                        <h2 class="font-display font-bold text-2xl text-white">Criar Piloto (Início aos 16 anos)</h2>
+                        <p class="text-xs text-zinc-400">Escolha estilo e nacionalidade para começar na GT4 Series.</p>
+                    </div>
+                    <form onsubmit="event.preventDefault(); app.createCareer(document.getElementById('cr-name').value, document.getElementById('cr-num').value, document.getElementById('cr-flag').value, document.querySelector('input[name=cr-style]:checked').value);" class="space-y-4">
+                        <div class="grid grid-cols-3 gap-3">
+                            <div class="col-span-2">
+                                <label class="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Nome</label>
+                                <input id="cr-name" type="text" required value="Lucas Senna" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-mono uppercase text-zinc-400 mb-1">Número</label>
+                                <input id="cr-num" type="number" required value="27" min="1" max="999" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm font-mono text-white">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-mono uppercase text-zinc-400 mb-1">País</label>
+                            <select id="cr-flag" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm text-white">
+                                ${COUNTRIES.map(c => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="space-y-2">
+                            <label class="block text-[10px] font-mono uppercase text-zinc-400">Estilo de Pilotagem</label>
+                            ${Object.values(DRIVING_STYLES).map((st, i) => `
+                                <label class="block cursor-pointer">
+                                    <input type="radio" name="cr-style" value="${st.id}" class="sr-only peer" ${i === 0 ? 'checked' : ''}>
+                                    <div class="p-3 rounded-xl bg-telemetry-bg border border-telemetry-border peer-checked:border-wec-red transition">
+                                        <div class="flex justify-between text-sm font-bold text-white"><span>${st.icon} ${st.name}</span><span class="text-[11px] font-mono text-zinc-400">${st.ref}</span></div>
+                                        <p class="text-[11px] text-zinc-400 mt-0.5">${st.desc}</p>
+                                    </div>
+                                </label>
+                            `).join('')}
+                        </div>
+                        <button type="submit" class="w-full py-3 rounded-xl bg-wec-red hover:bg-red-600 font-black text-sm text-white">Iniciar Carreira 🏁</button>
+                    </form>
+                </div>
+            </div>
+        `;
+    }
+
+    renderCareer() {
+        const c = this.career;
+        const phase = getCareerPhase(c.age);
+        const tier = TIERS.find(t => t.id === c.tierId) || TIERS[0];
+        const sorted = [...c.standings].sort((a, b) => b.points - a.points);
+        const rank = sorted.findIndex(s => s.isPlayer) + 1;
+        const nextRound = WEC_CALENDAR[c.roundIdx];
+        const choices = (c.blindChoices || []).map(id => BLIND_EVENTS.find(e => e.id === id) || BLIND_EVENTS[0]);
+
+        return `
+            <div class="space-y-5">
+                <!-- Career Summary Strip -->
+                <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-display font-bold text-2xl text-white">${c.flag} ${c.name} #${c.number}</span>
+                            <span class="text-[10px] font-mono px-2 py-0.5 rounded border ${phase.badge}">${phase.label}</span>
+                            <span class="text-[10px] font-mono px-2 py-0.5 rounded border ${tier.badge}">${tier.name}</span>
+                        </div>
+                        <div class="text-xs text-zinc-400 mt-0.5">Moral: <strong class="text-white">${c.morale}%</strong> &bull; Caixa: <strong class="text-wec-pos">€${c.cash.toFixed(1)}M</strong> &bull; Estilo: <strong class="text-zinc-200">${DRIVING_STYLES[c.style].name}</strong></div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 text-center font-mono">
+                        <div class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border"><div class="text-[9px] text-zinc-500">POS</div><div class="text-base font-bold text-white">${rank}º</div></div>
+                        <div class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border"><div class="text-[9px] text-zinc-500">VIT</div><div class="text-base font-bold text-wec-pos">${c.trophies.wins}</div></div>
+                        <div class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border"><div class="text-[9px] text-zinc-500">24H LM</div><div class="text-base font-bold text-wec-gold">${c.trophies.leMansWins}</div></div>
+                        <div class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border"><div class="text-[9px] text-zinc-500">WEC</div><div class="text-base font-bold text-wec-red">${c.trophies.wecTitles}</div></div>
+                    </div>
+                </div>
+
+                ${c.retired ? `
+                    <div class="bg-telemetry-card border border-wec-gold rounded-2xl p-6 text-center space-y-3">
+                        <div class="text-4xl">🏆</div>
+                        <h2 class="font-display font-bold text-3xl text-white">Hall da Fama — Carreira Encerrada (${c.age} anos)</h2>
+                        <p class="text-xs text-zinc-400">${c.trophies.races} corridas &bull; ${c.trophies.wins} vitórias &bull; ${c.trophies.leMansWins}x 24h Le Mans &bull; ${c.trophies.wecTitles}x Campeão Mundial WEC</p>
+                        <button onclick="app.view='create_career'; app.render();" class="px-5 py-2.5 rounded-xl bg-wec-gold text-black text-xs font-black uppercase">Começar Novo Piloto</button>
+                    </div>
+                ` : (!c.eventDone ? `
+                    <!-- Blind Random Events (NO SPOILERS!) -->
+                    <div class="bg-telemetry-card border border-wec-gold/50 rounded-2xl p-5">
+                        <div class="text-xs font-mono uppercase text-wec-gold font-bold mb-1">🎲 Evento Aleatório às Cegas — Temporada ${c.year}</div>
+                        <p class="text-xs text-zinc-400 mb-3">Escolha 1 decisão narrativa. Os efeitos só são revelados após a escolha.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            ${choices.map(ev => `
+                                <button onclick="app.pickBlindEvent('${ev.id}')" class="p-4 rounded-xl bg-telemetry-bg hover:bg-telemetry-card2 border border-telemetry-border hover:border-wec-gold text-left transition">
+                                    <div class="text-sm font-bold text-white">${ev.title}</div>
+                                    <div class="text-xs text-zinc-400 mt-1">${ev.sub}</div>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : `
+                    <!-- Race Sim Controls -->
+                    <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <div class="text-[10px] font-mono uppercase text-zinc-500">Etapa ${c.roundIdx + 1}/${WEC_CALENDAR.length}</div>
+                            <div class="font-display font-bold text-xl text-white">${nextRound ? `${nextRound.flag} ${nextRound.name} ${nextRound.isLeMans ? '<span class="text-wec-gold text-xs font-mono">(2x PTS)</span>' : ''}` : 'Temporada Concluída'}</div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="app.simCareerRace()" class="px-5 py-2.5 rounded-xl bg-wec-red hover:bg-red-600 text-xs sm:text-sm font-black text-white">▶ Próxima Corrida</button>
+                            <button onclick="app.simCareerFullSeason()" class="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs sm:text-sm font-bold text-zinc-200 border border-zinc-700">⏩ Simular Temporada</button>
+                        </div>
+                    </div>
+                `)}
+
+                ${c.lastEventReveal ? `
+                    <div class="p-3.5 rounded-xl border ${c.lastEventReveal.isGood ? 'bg-emerald-950/25 border-emerald-700/60' : 'bg-red-950/25 border-red-700/60'} text-xs flex flex-wrap items-center justify-between gap-2">
+                        <div><strong class="text-white">${c.lastEventReveal.isGood ? '✅ Revelado:' : '⚠️ Revelado:'} ${c.lastEventReveal.title}</strong> — <span class="text-zinc-300">${c.lastEventReveal.text}</span></div>
+                        <div class="font-mono font-bold ${c.lastEventReveal.ovrDelta >= 0 ? 'text-wec-pos' : 'text-wec-neg'}">OVR ${c.lastEventReveal.ovrDelta >= 0 ? '+' : ''}${c.lastEventReveal.ovrDelta}</div>
+                    </div>
+                ` : ''}
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div class="lg:col-span-7 bg-telemetry-card border border-telemetry-border rounded-2xl p-4">
+                        <div class="text-xs font-mono uppercase text-zinc-400 font-bold mb-3">Classificação ${tier.short}</div>
+                        <table class="w-full text-left text-xs">
+                            <thead class="text-[10px] font-mono text-zinc-500 border-b border-telemetry-border">
+                                <tr><th class="py-1.5 px-2">Pos</th><th class="py-1.5 px-2">Piloto / Equipe</th><th class="py-1.5 px-2 text-center">Vit</th><th class="py-1.5 px-2 text-right">Pts</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-telemetry-border/60">
+                                ${sorted.map((s, i) => `
+                                    <tr class="${s.isPlayer ? 'bg-wec-red/15 text-white font-bold' : 'text-zinc-300'}">
+                                        <td class="py-2 px-2 font-mono">${i + 1}</td>
+                                        <td class="py-2 px-2"><span class="inline-block w-1.5 h-3 rounded-full mr-1.5" style="background:${s.color}"></span>${s.flag} ${s.name} <span class="text-zinc-500 font-normal ml-1">${s.teamName}</span></td>
+                                        <td class="py-2 px-2 text-center font-mono">${s.wins}</td>
+                                        <td class="py-2 px-2 text-right font-mono text-wec-gold font-bold">${s.points}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="lg:col-span-5 space-y-4">
+                        <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4">
+                            <div class="text-xs font-mono uppercase text-zinc-400 font-bold mb-2">Feed de Telemetria</div>
+                            <div class="space-y-1.5 max-h-52 overflow-y-auto text-xs">
+                                ${(c.feed || []).slice(0, 14).map(f => `<div class="p-2 rounded-lg bg-telemetry-bg border border-telemetry-border/80 text-zinc-300">${f}</div>`).join('')}
+                            </div>
+                        </div>
+
+                        <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4">
+                            <div class="text-xs font-mono uppercase text-zinc-400 font-bold mb-2">Vitrine de Troféus & Histórico</div>
+                            <div class="grid grid-cols-3 gap-2 text-center font-mono text-xs mb-3">
+                                <div class="p-2 rounded-lg bg-telemetry-bg border border-telemetry-border"><div class="text-wec-gold font-bold">${c.trophies.wecTitles}</div><div class="text-[10px] text-zinc-500">WEC</div></div>
+                                <div class="p-2 rounded-lg bg-telemetry-bg border border-telemetry-border"><div class="text-white font-bold">${c.trophies.leMansWins}</div><div class="text-[10px] text-zinc-500">Le Mans</div></div>
+                                <div class="p-2 rounded-lg bg-telemetry-bg border border-telemetry-border"><div class="text-wec-pos font-bold">${c.trophies.classTitles}</div><div class="text-[10px] text-zinc-500">Classes</div></div>
+                            </div>
+                            <div class="space-y-1 max-h-32 overflow-y-auto text-[11px]">
+                                ${c.history.map(h => `<div class="flex justify-between p-1.5 rounded bg-telemetry-bg text-zinc-300"><span>${h.year} (${h.age}a) &bull; ${h.tier}</span><span class="font-mono text-wec-gold">P${h.pos} &bull; ${h.pts}p</span></div>`).join('') || '<div class="text-zinc-500">Sem temporadas concluídas.</div>'}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderDuelLobby() {
+        return `
+            <div class="max-w-xl mx-auto py-3">
+                <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-6 space-y-4">
+                    <div>
+                        <span class="text-[10px] font-mono uppercase text-blue-400 font-bold">Multiplayer 1v1</span>
+                        <h2 class="font-display font-bold text-2xl text-white">Lobby de Duelos</h2>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="col-span-2"><label class="text-[10px] font-mono text-zinc-400">Nome</label><input id="d-name" type="text" value="Piloto WEC" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm text-white"></div>
+                        <div><label class="text-[10px] font-mono text-zinc-400">Nº</label><input id="d-num" type="number" value="51" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm font-mono text-white"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="text-[10px] font-mono text-zinc-400">País</label><select id="d-flag" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm text-white">${COUNTRIES.map(c => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('')}</select></div>
+                        <div><label class="text-[10px] font-mono text-zinc-400">Temporadas</label><select id="d-seasons" class="w-full px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm text-white"><option value="1">1 Temporada</option><option value="3" selected>3 Temporadas</option><option value="5">5 Temporadas</option></select></div>
+                    </div>
+                    <div class="flex gap-2">
+                        ${Object.values(DRIVING_STYLES).map((st, i) => `
+                            <label class="flex-1 cursor-pointer"><input type="radio" name="d-style" value="${st.id}" class="sr-only peer" ${i === 0 ? 'checked' : ''}><div class="p-2 rounded-xl bg-telemetry-bg border border-telemetry-border peer-checked:border-wec-blue text-center text-xs font-bold text-white">${st.icon} ${st.name}</div></label>
+                        `).join('')}
+                    </div>
+                    <button onclick="app.createDuelRoom()" class="w-full py-3 rounded-xl bg-wec-blue hover:bg-blue-600 font-black text-sm text-white">➕ Criar Sala de Duelo</button>
+                    <div class="pt-3 border-t border-telemetry-border flex gap-2">
+                        <input id="d-code" type="text" maxlength="6" placeholder="CÓDIGO DA SALA" class="flex-1 px-3 py-2 rounded-xl bg-telemetry-bg border border-telemetry-border text-sm font-mono uppercase text-white">
+                        <button onclick="app.joinDuelRoom()" class="px-5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white border border-zinc-700">Entrar</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderDuelRoom() {
+        const d = this.duelData || this.readDuelRoomLocal(this.duelCode);
+        if (!d) return `<div class="text-center py-12 text-zinc-400">Sala não encontrada. <button onclick="app.view='duel_lobby'; app.render();" class="underline text-white">Voltar</button></div>`;
+        const round = WEC_CALENDAR[d.roundIdx];
+        return `
+            <div class="max-w-3xl mx-auto py-3 space-y-4">
+                <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl font-mono font-extrabold text-white">${d.code}</span>
+                        <button onclick="app.copyText('${d.code}')" class="px-2.5 py-1 rounded-lg bg-zinc-800 text-xs font-mono text-zinc-200 border border-zinc-700">Copiar</button>
+                    </div>
+                    <div class="text-xs font-mono text-zinc-400">Temporada ${d.currentSeason}/${d.totalSeasons} &bull; ${d.status.toUpperCase()}</div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    ${[d.p1, d.p2].map((p, idx) => p ? `
+                        <div class="p-5 rounded-2xl bg-telemetry-card border ${idx === 0 ? 'border-wec-red/60' : 'border-wec-blue/60'} text-center">
+                            <div class="text-2xl">${p.flag}</div>
+                            <div class="font-display font-bold text-2xl text-white">${p.name} #${p.num}</div>
+                            <div class="text-xs font-mono text-zinc-400">${p.age} anos &bull; OVR ${Math.floor(p.ovr)}</div>
+                            <div class="text-3xl font-mono font-extrabold text-wec-gold my-3">${p.points} <span class="text-xs text-zinc-500">PTS</span></div>
+                            <div class="flex justify-around text-xs font-mono text-zinc-300"><span>VIT ${p.wins}</span><span>LM ${p.leMansWins}</span><span>ÚLT ${p.lastPos}</span></div>
+                        </div>
+                    ` : `
+                        <div class="p-5 rounded-2xl bg-telemetry-bg border border-dashed border-telemetry-border flex flex-col items-center justify-center text-center">
+                            <div class="text-sm font-bold text-zinc-300">Aguardando rival...</div>
+                            <div class="text-xs text-zinc-500 mt-1">Compartilhe <strong class="font-mono text-white">${d.code}</strong></div>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="p-3 rounded-xl bg-telemetry-card border border-telemetry-border text-xs text-zinc-300 text-center">${d.lastEvent}</div>
+                <div class="flex gap-2">
+                    ${d.status === 'racing' ? `<button onclick="app.simDuelRace()" class="flex-1 py-3 rounded-xl bg-wec-blue hover:bg-blue-600 font-black text-sm text-white">▶ Simular ${round ? `${round.flag} ${round.name}` : 'Etapa'}</button>` : ''}
+                    <button onclick="app.view='duel_lobby'; app.render();" class="px-4 py-3 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-200">Trocar Sala</button>
+                </div>
+            </div>
+        `;
+    }
+
+    renderTeamSelect() {
+        return `
+            <div class="space-y-4">
+                <h2 class="font-display font-bold text-3xl text-white">Escolha uma Montadora Hypercar</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${TEAMS_BY_TIER.hypercar.map(t => `
+                        <div class="p-5 rounded-2xl bg-telemetry-card border border-telemetry-border flex flex-col justify-between">
+                            <div>
+                                <div class="flex justify-between items-center mb-2"><span class="w-2 h-6 rounded-full" style="background:${t.color}"></span><span class="font-mono text-xs text-wec-pos font-bold">€${t.budget}M</span></div>
+                                <h3 class="font-bold text-white">${t.name}</h3>
+                                <p class="text-xs text-zinc-400">${t.car}</p>
+                                <div class="text-[11px] font-mono text-zinc-500 mt-2">Perf ${t.perf} &bull; Conf ${t.rel}</div>
+                            </div>
+                            <button onclick="app.startTeam('${t.id}')" class="mt-4 w-full py-2 rounded-xl bg-wec-pos hover:bg-emerald-600 text-xs font-black text-black">Assumir</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    renderTeam() {
+        const tp = this.team;
+        const sorted = [...tp.standings].sort((a, b) => b.points - a.points);
+        const nextRound = WEC_CALENDAR[tp.roundIdx];
+        return `
+            <div class="space-y-4">
+                <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3">
+                    <div><h2 class="font-display font-bold text-2xl text-white">${tp.name}</h2><div class="text-xs text-zinc-400">${tp.car} &bull; ${tp.year}</div></div>
+                    <div class="flex gap-3 font-mono text-xs">
+                        <span class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border text-wec-pos font-bold">€${tp.budget.toFixed(1)}M</span>
+                        <span class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border text-wec-gold font-bold">24h LM ${tp.leMansWins}</span>
+                        <span class="px-3 py-1.5 rounded-xl bg-telemetry-bg border border-telemetry-border text-white font-bold">TÍT ${tp.titles}</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="space-y-4">
+                        <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 space-y-2">
+                            <div class="text-xs font-mono uppercase text-zinc-400 font-bold">Trio de Pilotos</div>
+                            ${tp.lineup.map((dr, i) => `
+                                <div class="flex justify-between items-center p-2.5 rounded-xl bg-telemetry-bg border border-telemetry-border text-xs">
+                                    <span><strong>${dr.name}</strong> <span class="text-zinc-500">OVR ${dr.ovr}</span></span>
+                                    <button onclick="app.openMarketModal(${i})" class="px-2.5 py-1 rounded bg-zinc-800 text-zinc-200 font-semibold">Trocar</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 grid grid-cols-2 gap-2 text-xs">
+                            ${[['aero','Aero','4.5'],['hybrid','Híbrido','5.0'],['rel','Conf. 24h','4.0'],['pit','Pit Crew','3.0']].map(([k, lbl, cost]) => `
+                                <button onclick="app.upgradeTeamDept('${k}')" class="p-3 rounded-xl bg-telemetry-bg border border-telemetry-border hover:border-wec-blue text-left">
+                                    <div class="flex justify-between font-bold text-white"><span>${lbl}</span><span class="font-mono text-sky-400">${tp[k]}</span></div>
+                                    <div class="text-[11px] font-mono text-wec-pos mt-1">+2 &bull; €${cost}M</div>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div class="bg-telemetry-card border border-telemetry-border rounded-2xl p-4 flex flex-col justify-between gap-3">
+                        <div class="space-y-1.5 text-xs">
+                            <div class="text-xs font-mono uppercase text-zinc-400 font-bold mb-1">Mundial de Construtores</div>
+                            ${sorted.map((s, i) => `<div class="flex justify-between p-2 rounded-lg ${s.isPlayer ? 'bg-emerald-950/40 text-white font-bold' : 'bg-telemetry-bg text-zinc-300'}"><span>${i + 1}. ${s.name}</span><span class="font-mono text-wec-gold">${s.points}</span></div>`).join('')}
+                        </div>
+                        <button onclick="app.simTeamRace()" class="w-full py-3 rounded-xl bg-wec-pos hover:bg-emerald-600 font-black text-sm text-black">▶ ${nextRound ? `Correr ${nextRound.name}` : 'Encerrar Temporada'}</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderRetro() {
+        return `
+            <div class="space-y-4">
+                <h2 class="font-display font-bold text-3xl text-white">Retrô & Desafios Históricos</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${RETRO_SCENARIOS.map(sc => `
+                        <div class="p-5 rounded-2xl bg-telemetry-card border border-telemetry-border flex flex-col justify-between">
+                            <div>
+                                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-wec-gold border border-amber-800">${sc.badge}</span>
+                                <h3 class="font-display font-bold text-2xl text-white mt-2">${sc.title}</h3>
+                                <p class="text-xs text-wec-gold font-semibold">${sc.sub}</p>
+                                <p class="text-xs text-zinc-400 mt-1.5">${sc.desc}</p>
+                            </div>
+                            <button onclick="app.runRetro('${sc.id}')" class="mt-4 w-full py-2.5 rounded-xl bg-wec-gold hover:bg-amber-400 text-black text-xs font-black uppercase">Correr 24h Le Mans</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
+}
+
+window.app = new WECGloryApp();
+window.addEventListener('load', () => {
+    initCloud();
+    if (app.duelCode && app.view === 'duel_room') app.subscribeDuel(app.duelCode);
+});
+</script>
+</body>
+</html>
